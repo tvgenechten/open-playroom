@@ -15,6 +15,7 @@
 | Game | What you do |
 | --- | --- |
 | Memory | Turn over cards two at a time and find the pairs. |
+| Blokken | Move and turn the falling blocks to fill whole rows. |
 
 Want to add one? See [CONTRIBUTING §7](CONTRIBUTING.md#7-adding-a-game).
 
