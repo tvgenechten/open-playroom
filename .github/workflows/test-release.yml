@@ -81,7 +81,7 @@ jobs:
 
   ios:
     if: startsWith(github.ref_name, 'release/') || startsWith(github.ref_name, 'hotfix/')
-    runs-on: macos-26
+    runs-on: xcode-27
     permissions:
       contents: read
     steps:
