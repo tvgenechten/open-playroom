@@ -81,7 +81,7 @@ jobs:
 
   ios:
     if: startsWith(github.ref_name, 'release/') || startsWith(github.ref_name, 'hotfix/')
-    runs-on: macos-15
+    runs-on: xcode-27
     permissions:
       contents: read
     steps:
@@ -130,7 +130,7 @@ jobs:
 
           flutter build ios --release --no-codesign --build-number="$(git rev-list --count HEAD)"
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
-            -archivePath build/Runner.xcarchive DEVELOPMENT_TEAM="$TEAM_ID" \
+            -destination generic/platform=iOS -archivePath build/Runner.xcarchive DEVELOPMENT_TEAM="$TEAM_ID" \
             "${auth[@]}" archive
           # destination=upload in ExportOptions.plist sends the build to App Store Connect.
           xcodebuild -exportArchive -archivePath build/Runner.xcarchive \

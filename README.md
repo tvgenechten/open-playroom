@@ -1,6 +1,6 @@
 # Open Playroom
 
-![version](https://img.shields.io/static/v1?label=version&message=0.0.0&color=2E6B4F)
+![version](https://img.shields.io/static/v1?label=version&message=0.1.0&color=2E6B4F)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 **Open-source games without ads, tracking or internet.** Simple, calm games for phones and tablets, made for people who are not at home with smartphones. The app is in Dutch.
