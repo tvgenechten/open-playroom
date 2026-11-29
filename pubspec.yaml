@@ -4,7 +4,7 @@ publish_to: 'none'
 
 # Written by release-start. CI adds the build number (the commit count), which the
 # stores need to go up with every upload.
-version: 0.0.0
+version: 0.1.0
 
 environment:
   sdk: ^3.13.4
