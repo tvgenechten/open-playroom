@@ -1,22 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'blocks_board.dart';
-
-/// One colour per shape, in the order of the shapes in [BlocksBoard].
-const _colors = [
-  Colors.orange,
-  Colors.blue,
-  Colors.green,
-  Colors.purple,
-  Colors.red,
-  Colors.teal,
-  Colors.indigo,
-  Colors.pink,
-  Colors.brown,
-  Colors.cyan,
-];
+import 'blocks_controls.dart';
+import 'blocks_info.dart';
+import 'blocks_painter.dart';
 
 class BlocksGame extends StatefulWidget {
   const BlocksGame({super.key});
@@ -25,9 +15,16 @@ class BlocksGame extends StatefulWidget {
   State<BlocksGame> createState() => _BlocksGameState();
 }
 
-class _BlocksGameState extends State<BlocksGame> {
+class _BlocksGameState extends State<BlocksGame>
+    with SingleTickerProviderStateMixin {
   final _board = BlocksBoard();
+  late final _clearing = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 400),
+  )..addStatusListener(_onCleared);
   Timer? _timer;
+  var _paused = false;
+  var _levelUp = false;
 
   @override
   void initState() {
@@ -38,133 +35,157 @@ class _BlocksGameState extends State<BlocksGame> {
   @override
   void dispose() {
     _timer?.cancel();
+    _clearing.dispose();
     super.dispose();
   }
 
   void _startTimer() {
     _timer?.cancel();
-    _timer = Timer.periodic(_board.tickInterval, (_) => _play(_board.tick));
+    _timer = Timer.periodic(_board.tickInterval, (_) => _fall());
   }
 
-  /// Runs a move, and lets the pieces fall faster when it raised the level.
-  void _play(void Function() move) {
+  /// Moves the piece one row down; returns true when it landed.
+  bool _fall() {
+    final landed = _board.tick();
+    setState(() {});
+    if (landed) {
+      HapticFeedback.lightImpact();
+      if (_board.clearing.isNotEmpty) _clearing.forward(from: 0);
+    }
+    return landed;
+  }
+
+  void _onCleared(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
     final level = _board.level;
-    setState(move);
-    if (_board.level != level) _startTimer();
+    setState(_board.finishClearing);
+    if (_board.level == level) return;
+    // A moment of rest: the next level starts when the player is ready.
+    _timer?.cancel();
+    setState(() => _levelUp = true);
+  }
+
+  void _pause() {
+    _timer?.cancel();
+    setState(() => _paused = true);
+  }
+
+  void _resume() {
+    _startTimer();
+    setState(() => _paused = _levelUp = false);
   }
 
   @override
   Widget build(BuildContext context) {
     if (_board.full) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Het bord is vol',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 32),
-            FilledButton.icon(
-              onPressed: () => setState(_board.startOver),
-              icon: const Icon(Icons.play_arrow, size: 32),
-              label: const Text('Verder'),
-            ),
-          ],
-        ),
+      return _message(
+        'Het bord is vol',
+        'Je blijft op niveau ${_board.level}.',
+        'Verder',
+        () => setState(_board.startOver),
       );
+    }
+    if (_levelUp) {
+      return _message(
+        'Goed zo! Niveau ${_board.level}',
+        'Er komen nieuwe vormen bij en ze vallen iets sneller.',
+        'Verder',
+        _resume,
+      );
+    }
+    if (_paused) {
+      return _message('Gepauzeerd', null, 'Verder spelen', _resume);
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Buttons under the board in portrait, beside it in landscape.
         final landscape = constraints.maxWidth > constraints.maxHeight;
+        final info = BlocksInfo(
+          board: _board,
+          onPause: _pause,
+          landscape: landscape,
+        );
+        final controls = BlocksControls(
+          board: _board,
+          onMove: setState,
+          onDown: _fall,
+          landscape: landscape,
+        );
         return Padding(
           padding: const EdgeInsets.all(16),
-          child: Flex(
-            direction: landscape ? Axis.horizontal : Axis.vertical,
-            children: [
-              Expanded(child: _field()),
-              const SizedBox(width: 16, height: 16),
-              Flex(
-                direction: landscape ? Axis.vertical : Axis.horizontal,
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _button(Icons.arrow_back, 'Naar links', _board.left),
-                  _button(Icons.rotate_right, 'Draaien', _board.rotate),
-                  _button(Icons.arrow_forward, 'Naar rechts', _board.right),
-                  _button(Icons.arrow_downward, 'Laten vallen', _board.drop),
-                ],
-              ),
-            ],
-          ),
+          child: landscape
+              ? Row(
+                  spacing: 16,
+                  children: [
+                    Expanded(flex: 2, child: info),
+                    _field(),
+                    Expanded(flex: 3, child: controls),
+                  ],
+                )
+              : Column(
+                  spacing: 16,
+                  children: [
+                    info,
+                    Expanded(child: Center(child: _field())),
+                    controls,
+                  ],
+                ),
         );
       },
     );
   }
 
   Widget _field() {
-    final theme = Theme.of(context);
-    return Column(
-      children: [
-        Text('Niveau ${_board.level}', style: theme.textTheme.titleLarge),
-        const SizedBox(height: 8),
-        Expanded(
-          child: Center(
-            child: AspectRatio(
-              aspectRatio: BlocksBoard.columns / BlocksBoard.rows,
-              child: Semantics(
-                label: 'Speelveld',
-                child: CustomPaint(
-                  painter: _BoardPainter(
-                    _board,
-                    theme.colorScheme.surfaceContainerHighest,
-                  ),
-                  size: Size.infinite,
-                ),
+    return AspectRatio(
+      aspectRatio: BlocksBoard.columns / BlocksBoard.rows,
+      child: Semantics(
+        label: 'Speelveld, tik om het blok te draaien',
+        child: GestureDetector(
+          onTap: () => setState(_board.rotate),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: CustomPaint(
+              painter: BoardPainter(
+                _board,
+                _clearing,
+                Theme.of(context).colorScheme,
               ),
+              size: Size.infinite,
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 
-  Widget _button(IconData icon, String label, void Function() move) {
-    return FilledButton(
-      onPressed: () => _play(move),
-      child: Icon(icon, size: 40, semanticLabel: label),
+  Widget _message(
+    String title,
+    String? detail,
+    String button,
+    VoidCallback onPressed,
+  ) {
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          spacing: 24,
+          children: [
+            Text(
+              title,
+              style: text.headlineMedium,
+              textAlign: TextAlign.center,
+            ),
+            if (detail != null)
+              Text(detail, style: text.bodyLarge, textAlign: TextAlign.center),
+            FilledButton.icon(
+              onPressed: onPressed,
+              icon: const Icon(Icons.play_arrow, size: 32),
+              label: Text(button),
+            ),
+          ],
+        ),
+      ),
     );
   }
-}
-
-class _BoardPainter extends CustomPainter {
-  _BoardPainter(this.board, this.background);
-
-  final BlocksBoard board;
-  final Color background;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cell = size.width / BlocksBoard.columns;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(12)),
-      Paint()..color = background,
-    );
-    for (var y = 0; y < BlocksBoard.rows; y++) {
-      for (var x = 0; x < BlocksBoard.columns; x++) {
-        final color = board.colorAt(x, y);
-        if (color == null) continue;
-        final square = Rect.fromLTWH(x * cell, y * cell, cell, cell);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(square.deflate(2), const Radius.circular(6)),
-          Paint()..color = _colors[color],
-        );
-      }
-    }
-  }
-
-  // The board changes in place, so there is nothing to compare against.
-  @override
-  bool shouldRepaint(_BoardPainter oldDelegate) => true;
 }
